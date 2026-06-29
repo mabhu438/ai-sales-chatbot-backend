@@ -15,27 +15,37 @@ const ai = new GoogleGenAI({
 });
 
 app.post("/chat", async (req, res) => {
-  console.log("Received request:", req.body);
-
   try {
     const { message } = req.body;
 
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: message,
-    });
+    let response;
 
-    console.log("Gemini response:", response.text);
+    for (let i = 0; i < 3; i++) {
+      try {
+        response = await ai.models.generateContent({
+          model: "gemini-2.5-flash",
+          contents: message,
+        });
+        break;
+      } catch (err) {
+        if (err.status === 503 && i < 2) {
+          console.log("Retrying...");
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        } else {
+          throw err;
+        }
+      }
+    }
 
     res.json({
       reply: response.text,
     });
 
   } catch (error) {
-    console.error("Gemini Error:", error);
+    console.error(error);
 
     res.status(500).json({
-      reply: "Something went wrong."
+      reply: error.message,
     });
   }
 });
