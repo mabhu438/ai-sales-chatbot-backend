@@ -15,38 +15,35 @@ const ai = new GoogleGenAI({
 });
 
 app.post("/chat", async (req, res) => {
-  try {
-    const { message } = req.body;
+  const { message } = req.body;
 
-    let response;
+  let retries = 3;
 
-    for (let i = 0; i < 3; i++) {
-      try {
-        response = await ai.models.generateContent({
-          model: "gemini-2.5-flash",
-          contents: message,
+  while (retries > 0) {
+    try {
+      const response = await ai.models.generateContent({
+        model: "gemini-2.5-flash",
+        contents: message,
+      });
+
+      return res.json({
+        reply: response.text,
+      });
+
+    } catch (error) {
+
+      if (error.status === 503 && retries > 1) {
+        console.log("Gemini busy... retrying");
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        retries--;
+      } else {
+        console.error(error);
+
+        return res.status(500).json({
+          reply: "Gemini is currently busy. Please try again in a few seconds."
         });
-        break;
-      } catch (err) {
-        if (err.status === 503 && i < 2) {
-          console.log("Retrying...");
-          await new Promise(resolve => setTimeout(resolve, 2000));
-        } else {
-          throw err;
-        }
       }
     }
-
-    res.json({
-      reply: response.text,
-    });
-
-  } catch (error) {
-    console.error(error);
-
-    res.status(500).json({
-      reply: error.message,
-    });
   }
 });
 app.listen(process.env.PORT, () => {
